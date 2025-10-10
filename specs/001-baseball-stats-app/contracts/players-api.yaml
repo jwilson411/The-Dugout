@@ -1,0 +1,437 @@
+openapi: 3.0.0
+info:
+  title: Baseball Player Stats API
+  version: 1.0.0
+  description: Backend API for managing baseball player statistics
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development server
+
+paths:
+  /players:
+    get:
+      summary: Get all players
+      description: Returns a list of all baseball players with their statistics
+      tags:
+        - Players
+      parameters:
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [name, hits, homeRuns, battingAverage]
+          description: Field to sort by (optional, default is name)
+        - in: query
+          name: order
+          schema:
+            type: string
+            enum: [asc, desc]
+          description: Sort order (optional, default is asc)
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Player'
+              example:
+                - _id: "507f1f77bcf86cd799439011"
+                  name: "Mike Trout"
+                  hits: 1543
+                  homeRuns: 350
+                  battingAverage: 0.299
+                  atBats: 5157
+                  runs: 982
+                  rbi: 898
+                  llmDescription: null
+                  llmGeneratedAt: null
+                  createdAt: "2025-10-07T10:00:00.000Z"
+                  updatedAt: "2025-10-07T10:00:00.000Z"
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+    post:
+      summary: Create a new player (admin only - not used in MVP)
+      description: Manually add a player to the database
+      tags:
+        - Players
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayerInput'
+      responses:
+        '201':
+          description: Player created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Player'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /players/{id}:
+    get:
+      summary: Get a single player by ID
+      description: Returns detailed information about a specific player
+      tags:
+        - Players
+      parameters:
+        - $ref: '#/components/parameters/PlayerId'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Player'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+    patch:
+      summary: Update player statistics
+      description: Edit a player's stats (used by edit feature)
+      tags:
+        - Players
+      parameters:
+        - $ref: '#/components/parameters/PlayerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayerUpdate'
+            example:
+              hits: 1550
+              homeRuns: 352
+              battingAverage: 0.300
+      responses:
+        '200':
+          description: Player updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Player'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+    delete:
+      summary: Delete a player (admin only - not used in MVP)
+      description: Remove a player from the database
+      tags:
+        - Players
+      parameters:
+        - $ref: '#/components/parameters/PlayerId'
+      responses:
+        '204':
+          description: Player deleted successfully
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /players/{id}/description:
+    get:
+      summary: Get or generate LLM description for a player
+      description: Returns cached LLM description if available, otherwise generates new one via OpenAI
+      tags:
+        - Players
+        - LLM
+      parameters:
+        - $ref: '#/components/parameters/PlayerId'
+        - in: query
+          name: regenerate
+          schema:
+            type: boolean
+            default: false
+          description: Force regeneration of description even if cached
+      responses:
+        '200':
+          description: Description returned (cached or newly generated)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    example: "Mike Trout is widely regarded as one of the best all-around players in baseball, combining exceptional power with a high batting average. With 350 career home runs and a .299 batting average, he demonstrates rare consistency at the plate."
+                  cached:
+                    type: boolean
+                    example: false
+                  generatedAt:
+                    type: string
+                    format: date-time
+                    example: "2025-10-07T10:15:30.000Z"
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: LLM service unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Failed to generate description. OpenAI API is unavailable."
+
+  /sync:
+    post:
+      summary: Sync players from external API
+      description: Fetches latest player data from baseball API and updates database
+      tags:
+        - Admin
+      responses:
+        '200':
+          description: Sync completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  synced:
+                    type: integer
+                    example: 52
+                  created:
+                    type: integer
+                    example: 5
+                  updated:
+                    type: integer
+                    example: 47
+                  message:
+                    type: string
+                    example: "Successfully synced 52 players (5 new, 47 updated)"
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          description: External API unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Failed to fetch from baseball API"
+
+components:
+  parameters:
+    PlayerId:
+      name: id
+      in: path
+      required: true
+      description: MongoDB ObjectId of the player
+      schema:
+        type: string
+        pattern: '^[0-9a-fA-F]{24}$'
+        example: "507f1f77bcf86cd799439011"
+
+  schemas:
+    Player:
+      type: object
+      properties:
+        _id:
+          type: string
+          description: MongoDB ObjectId
+          example: "507f1f77bcf86cd799439011"
+        name:
+          type: string
+          description: Player's full name
+          example: "Mike Trout"
+        hits:
+          type: integer
+          minimum: 0
+          description: Total career hits
+          example: 1543
+        homeRuns:
+          type: integer
+          minimum: 0
+          description: Total career home runs
+          example: 350
+        battingAverage:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+          description: Career batting average (3 decimal precision)
+          example: 0.299
+        atBats:
+          type: integer
+          minimum: 0
+          description: Total at-bats
+          example: 5157
+          nullable: true
+        runs:
+          type: integer
+          minimum: 0
+          description: Total runs scored
+          example: 982
+          nullable: true
+        rbi:
+          type: integer
+          minimum: 0
+          description: Runs batted in
+          example: 898
+          nullable: true
+        llmDescription:
+          type: string
+          description: AI-generated player description (cached)
+          example: "Mike Trout is widely regarded as one of the best all-around players..."
+          nullable: true
+        llmGeneratedAt:
+          type: string
+          format: date-time
+          description: When description was generated
+          example: "2025-10-07T10:15:30.000Z"
+          nullable: true
+        externalId:
+          type: string
+          description: Original ID from external API
+          example: "trout-mike-001"
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          description: Record creation timestamp
+          example: "2025-10-07T10:00:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Record last update timestamp
+          example: "2025-10-07T10:15:30.000Z"
+      required:
+        - _id
+        - name
+        - hits
+        - homeRuns
+        - battingAverage
+        - createdAt
+        - updatedAt
+
+    PlayerInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "Mike Trout"
+        hits:
+          type: integer
+          minimum: 0
+          example: 1543
+        homeRuns:
+          type: integer
+          minimum: 0
+          example: 350
+        battingAverage:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+          example: 0.299
+        atBats:
+          type: integer
+          minimum: 0
+          example: 5157
+        runs:
+          type: integer
+          minimum: 0
+          example: 982
+        rbi:
+          type: integer
+          minimum: 0
+          example: 898
+      required:
+        - name
+        - hits
+        - homeRuns
+        - battingAverage
+
+    PlayerUpdate:
+      type: object
+      description: Partial update - only include fields you want to change
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        hits:
+          type: integer
+          minimum: 0
+        homeRuns:
+          type: integer
+          minimum: 0
+        battingAverage:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+        atBats:
+          type: integer
+          minimum: 0
+        runs:
+          type: integer
+          minimum: 0
+        rbi:
+          type: integer
+          minimum: 0
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+          example: "Player not found"
+        details:
+          type: string
+          description: Additional error details
+          example: "No player found with id 507f1f77bcf86cd799439011"
+          nullable: true
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Player not found"
+            details: "No player found with id 507f1f77bcf86cd799439011"
+
+    ValidationError:
+      description: Validation error (bad request)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Validation failed"
+            details: "battingAverage must be between 0.0 and 1.0"
+
+    ServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "Internal server error"
+            details: "Database connection failed"
