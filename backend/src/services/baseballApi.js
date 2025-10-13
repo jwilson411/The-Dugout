@@ -81,7 +81,7 @@ function createExternalId(name, hits, homeRuns, games) {
 }
 
 /**
- * Sync players from external API to MongoDB with upsert logic
+ * Sync players from external API to MongoDB (only adds new players, preserves existing)
  */
 export async function syncPlayersFromAPI() {
   try {
@@ -90,11 +90,11 @@ export async function syncPlayersFromAPI() {
 
     if (!Array.isArray(externalPlayers) || externalPlayers.length === 0) {
       console.log('⚠️  No players returned from API');
-      return { synced: 0, created: 0, updated: 0 };
+      return { synced: 0, created: 0, skipped: 0 };
     }
 
     let created = 0;
-    let updated = 0;
+    let skipped = 0;
     let failed = 0;
     const failedPlayers = [];
 
@@ -102,16 +102,16 @@ export async function syncPlayersFromAPI() {
       try {
         const playerData = mapExternalPlayer(externalPlayer);
 
-        const result = await Player.findOneAndUpdate(
-          { externalId: playerData.externalId },
-          playerData,
-          { upsert: true, new: true, setDefaultsOnInsert: true }
-        );
+        // Check if player already exists
+        const existingPlayer = await Player.findOne({ externalId: playerData.externalId });
 
-        if (result.createdAt && result.updatedAt && result.createdAt.getTime() === result.updatedAt.getTime()) {
-          created++;
+        if (existingPlayer) {
+          // Skip existing players to preserve user edits
+          skipped++;
         } else {
-          updated++;
+          // Only create new players
+          await Player.create(playerData);
+          created++;
         }
       } catch (error) {
         const playerName = externalPlayer['Player name'] || externalPlayer.name || externalPlayer.player_name || 'undefined';
@@ -129,10 +129,10 @@ export async function syncPlayersFromAPI() {
       });
     }
 
-    const total = created + updated;
-    console.log(`✅ Synced ${total} players (${created} new, ${updated} updated, ${failed} failed)`);
+    const total = created + skipped;
+    console.log(`✅ Synced ${total} players (${created} new, ${skipped} existing preserved, ${failed} failed)`);
 
-    return { synced: total, created, updated, failed, failedPlayers };
+    return { synced: total, created, skipped, failed, failedPlayers };
   } catch (error) {
     console.error('❌ Failed to sync players:', error.message);
     throw error;
