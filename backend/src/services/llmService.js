@@ -26,11 +26,10 @@ export async function generatePlayerDescription(player) {
     - Unique and interesting characteristics and achievements.
 
     ## Rules
-    If you cannot determine the player from the stats provided **DO NOT GUESS** instead return a description indicating you are not aware of a player
-    with those statistics and that maybe the user should provide the players full name and ensure the stats are accurate.  Be concise and informative, 
-    but playeful and witty.
-
-    By default, the user only has the first initial and last name of the player so it is ok to make a guess with the first letter and last name.
+    By default, the user only has the first initial and last name of the player so it is ok to make a guess with the first letter and last name. 
+    If you cannot determine the player from the first initial and last name **DO NOT GUESS** instead return a description indicating you are not aware 
+    of a player with those statistics and suggest the user should provide the players full name and ensure the stats are accurate.  Be concise and informative, 
+    but playeful and witty.    
 
     ## User Provided Data
     ${JSON.stringify(player)}
